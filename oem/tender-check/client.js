@@ -22,9 +22,12 @@ window.__ModuleLoader__.load({
     const TOOL = 'tender_review'
     const POLL_MS = 2000
 
+    // The findings, the statutes and the agency rules are all Chinese, so the labels stay Chinese in
+    // every interface language instead of producing a half-translated report.
     const zh = {
       title: '招标文件体检',
       reportTitle: '体检报告',
+      guideTitle: '招标文件体检报告',
       guide: '查看招标文件体检的完整问题清单，可筛选和导出。',
       preparing: '准备体检招标文件…',
       reading: '正在读取文件并分段…',
@@ -57,7 +60,8 @@ window.__ModuleLoader__.load({
       regulation: '法规依据',
       suggestion: '修改建议',
       suggested: '建议改为',
-      rule: '规则',
+      ruleCode: '规则编号',
+      source: '问题来源',
       coverage: '审查覆盖',
       segmentOk: '第 {index} 段已审查',
       segmentPartial: '第 {index} 段部分失败',
@@ -69,54 +73,6 @@ window.__ModuleLoader__.load({
       minutes: '{m} 分 {s} 秒',
       seconds: '{s} 秒',
     }
-    const en = {
-      title: 'Tender check',
-      reportTitle: 'Check report',
-      guide: 'Read the full tender check findings; filter and export them.',
-      preparing: 'Preparing the tender check…',
-      reading: 'Reading and splitting the file…',
-      reviewing: 'Reviewing: {done}/{total} calls done, {issues} findings so far',
-      reviewingFailed: ' ({failed} failed)',
-      elapsed: '{time} elapsed',
-      waitHint: 'A full tender document usually takes 2 to 10 minutes.',
-      failed: 'Tender check failed',
-      openReport: 'Open full report',
-      export: 'Export Markdown',
-      copy: 'Copy report',
-      copied: 'Copied',
-      meta: '{chars} chars · {segments} segments · {time}',
-      total: 'Findings',
-      high: 'High',
-      medium: 'Med',
-      low: 'Low',
-      highFull: 'High risk',
-      mediumFull: 'Medium risk',
-      lowFull: 'Low risk',
-      compliance: 'Statutory review',
-      rules: 'Agency rules',
-      all: 'All',
-      topIssues: 'Key findings',
-      more: '{count} more findings in the full report',
-      noIssues: 'No findings.',
-      noIssuesFiltered: 'No findings match the current filter.',
-      location: 'Location',
-      original: 'Original text',
-      regulation: 'Legal basis',
-      suggestion: 'Suggested fix',
-      suggested: 'Suggested wording',
-      rule: 'Rule',
-      coverage: 'Coverage',
-      segmentOk: 'Segment {index} reviewed',
-      segmentPartial: 'Segment {index} partly failed',
-      segmentFailed: 'Segment {index} failed',
-      basis: '{regulations} statute articles matched · {rules} rules enabled',
-      empty: 'No tender check report in this session yet. Upload a tender document and ask for a check.',
-      pick: 'Select report',
-      unreadable: 'The check finished, but its report cannot be displayed.',
-      minutes: '{m} min {s} s',
-      seconds: '{s} s',
-    }
-
     const CSS = `
 .btc-card{margin:6px 0;padding:14px 16px;border-radius:12px;background:var(--dsw-alias-card-fill);border:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;max-width:720px}
 .btc-head{display:flex;align-items:center;gap:8px}
@@ -222,7 +178,7 @@ window.__ModuleLoader__.load({
         issues.forEach((issue, index) => {
           lines.push(`### ${index + 1}. ${issue.title}`, '')
           lines.push(`- ${t('location')}：${issue.location}`)
-          lines.push(`- ${t(issue.source)}${issue.ruleCode ? `（${issue.ruleCode}）` : ''}`)
+          lines.push(`- ${t('source')}：${t(issue.source)}${issue.ruleCode ? `（${t('ruleCode')} ${issue.ruleCode}）` : ''}`)
           if (issue.description) lines.push(`- ${issue.description}`)
           if (issue.originalText) lines.push(`- ${t('original')}：${issue.originalText}`)
           if (issue.regulation) lines.push(`- ${t('regulation')}：${issue.regulation}`)
@@ -294,7 +250,8 @@ window.__ModuleLoader__.load({
       return progress
     }
 
-    function PendingCard({ callId, fetchProgress, t }) {
+    function PendingCard({ callId, fetchProgress, watch, t }) {
+      useEffect(() => { watch(callId) }, [watch, callId])
       const progress = useProgress(fetchProgress, callId, true)
       const now = useNow(true)
       let line = t('preparing')
@@ -323,8 +280,13 @@ window.__ModuleLoader__.load({
         h('div', { className: 'btc-error-text' }, text || (block.error && block.error.reason) || (block.error && block.error.code) || ''))
     }
 
-    function ResultCard({ report, callId, openReport, remember, t }) {
-      useEffect(() => { remember(callId, report) }, [remember, callId, report])
+    function ResultCard({ report, callId, openReport, remember, finished, t }) {
+      useEffect(() => {
+        remember(callId, report)
+        // A check that finished while this page was watching it opens its report once; reports in
+        // reopened history stay closed until asked for.
+        if (finished(callId)) openReport(callId, report)
+      }, [remember, finished, openReport, callId, report])
       const top = report.issues.slice(0, 3)
       return h('div', { className: 'btc-card' },
         h('div', { className: 'btc-head' },
@@ -352,7 +314,7 @@ window.__ModuleLoader__.load({
 
     function TenderCard(props) {
       const { phase, block, callId, t } = props
-      if (phase !== 'result') return h(PendingCard, { callId, fetchProgress: props.fetchProgress, t })
+      if (phase !== 'result') return h(PendingCard, { callId, fetchProgress: props.fetchProgress, watch: props.watch, t })
       if (block.isError) return h(FailedCard, { block, t })
       const report = asReport(block.meta)
       if (report === null) {
@@ -360,7 +322,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'btc-head' }, h(TenderIcon, null), h('div', { className: 'btc-head-title' }, t('title'))),
           h('div', { className: 'btc-sub' }, t('unreadable')))
       }
-      return h(ResultCard, { report, callId, openReport: props.openReport, remember: props.remember, t })
+      return h(ResultCard, { report, callId, openReport: props.openReport, remember: props.remember, finished: props.finished, t })
     }
 
     function Field({ label, children, quote }) {
@@ -379,7 +341,6 @@ window.__ModuleLoader__.load({
         h(Field, { label: t('location') }, issue.location),
         issue.originalText ? h(Field, { label: t('original'), quote: true }, issue.originalText) : null,
         issue.regulation ? h(Field, { label: t('regulation') }, issue.regulation) : null,
-        issue.ruleCode ? h(Field, { label: t('rule') }, issue.ruleCode) : null,
         issue.suggestion ? h(Field, { label: t('suggestion') }, issue.suggestion) : null,
         issue.suggestedText ? h(Field, { label: t('suggested'), quote: true }, issue.suggestedText) : null)
     }
@@ -424,7 +385,7 @@ window.__ModuleLoader__.load({
           h(Chip, { pressed: level === 'all', onClick: () => { setLevel('all') } }, `${t('all')} ${report.summary.total}`),
           LEVELS.filter(name => report.summary[name] > 0).map(name =>
             h(Chip, { key: name, pressed: level === name, onClick: () => { setLevel(name) } }, `${t(`${name}Full`)} ${report.summary[name]}`))),
-        sources.length > 1 ? h('div', { className: 'btc-filters', role: 'group', 'aria-label': t('rule') },
+        sources.length > 1 ? h('div', { className: 'btc-filters', role: 'group', 'aria-label': t('source') },
           h(Chip, { pressed: source === 'all', onClick: () => { setSource('all') } }, t('all')),
           sources.map(name => h(Chip, { key: name, pressed: source === name, onClick: () => { setSource(name) } }, `${t(name)} ${report.summary[name]}`))) : null,
         issues.length === 0
@@ -451,7 +412,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'connection', 'sidebarRightTabs', 'sidebarRight'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'tender-check: labels')
+        ctx.effect(() => ctx.locale.register(NS, { zh, en: zh }), 'tender-check: labels')
         const t = ctx.locale.bind(NS)
         ctx.effect(() => {
           const style = document.createElement('style')
@@ -473,6 +434,11 @@ window.__ModuleLoader__.load({
           })
         }
 
+        // Calls seen running in this page; a call leaves the set when its report has been opened.
+        const running = new Set()
+        const watch = (callId) => { running.add(callId) }
+        const finished = callId => running.delete(callId)
+
         const connection = ctx.get('connection')
         const fetchProgress = async (callId, signal) => {
           const result = await connection.rpc.call(CHANNEL, 'progress', { callId }, signal)
@@ -485,6 +451,8 @@ window.__ModuleLoader__.load({
           locale: NS,
           inject: sessionId => ({
             fetchProgress,
+            watch,
+            finished,
             remember: (callId, report) => { remember(sessionId, callId, report, false) },
             openReport: (callId, report) => {
               remember(sessionId, callId, report, true)
@@ -498,7 +466,7 @@ window.__ModuleLoader__.load({
           kind: TAB_KIND,
           priority: 'extension',
           title: () => t('reportTitle'),
-          guide: [{ id: TAB_KIND, order: 60, title: () => t('reportTitle'), description: () => t('guide'), icon: TenderIcon }],
+          guide: [{ id: TAB_KIND, order: 60, title: () => t('guideTitle'), description: () => t('guide'), icon: TenderIcon }],
         }), 'tender-check: report tab')
 
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
