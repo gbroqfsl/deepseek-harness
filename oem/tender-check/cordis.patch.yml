@@ -1,0 +1,5 @@
+# 作为已安装的插件包启用时使用（dsh plugin --profile web add <本目录>）。
+# 开发时改用仓库根下的 oem/bidflow.yml 覆盖层，按绝对路径加载源码。
+- insert:
+    - id: bidflow-tender-check
+      name: '@bidflow/dsh-tender-check'

@@ -1,0 +1,23 @@
+# 标智通「招标文件体检」插件的开发用覆盖层（不修改任何官方文件）。
+# 用法：powershell -File oem/start-web.ps1   （脚本会设置下面用到的环境变量）
+#
+# 两条配置项：
+#   bidflow-tender-check  本目录下的插件：整份文件体检（tender_review）+ 报告界面
+#   mcp-bidflow           直连 MCP 服务，提供插件没有封装的两个工具：
+#                         评分标准核查（bid_score_criteria_check）、价格分计算（bid_price_score_calc）
+- insert:
+    - id: bidflow-tender-check
+      # 开发模式按绝对路径加载源码；仓库换了位置要改这一行（加载器不接受相对路径或表达式）。
+      name: 'F:/my_deepseek_harness/oem/tender-check/src/index.ts'
+      config:
+        url: !!js process.env.BIDFLOW_MCP_URL || 'http://localhost:48081/mcp'
+        apiKeyEnv: BIDFLOW_MCP_KEY
+    - id: mcp-bidflow
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: bidflow
+        transport: streamable-http
+        url: !!js process.env.BIDFLOW_MCP_URL || 'http://localhost:48081/mcp'
+        headers:
+          Authorization: !!js '`Bearer ${process.env.BIDFLOW_MCP_KEY ?? ""}`'
+        toolCallTimeoutMs: 300000
