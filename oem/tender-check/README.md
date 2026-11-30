@@ -57,13 +57,45 @@ powershell -File oem/start-web.ps1
 
 ## 测试
 
-在仓库根目录运行：
+三项检查都在仓库根目录运行，都需要先执行过 `pnpm run build`。
+
+**单元测试**：覆盖分段（不超限、不丢字、按章节切、超长段落）和报告合并（去重、排序、各类警告、畸形数据）。
 
 ```powershell
 node --import tsx/esm --test oem/tender-check/tests/segment.test.ts oem/tender-check/tests/report.test.ts
 ```
 
-覆盖分段（不超限、不丢字、按章节切、超长段落）和报告合并（去重、排序、各类警告、畸形数据）。
+**类型检查**：宿主代码（`src`、`tests`、`smoke`）按 DSH 的真实类型检查。上游改了插件用到的接口签名时，这一步会直接报错。
+
+```powershell
+pnpm exec tsc -p oem/tender-check
+```
+
+**升级自检**：每次升级 DSH 后运行，约 15 秒，不需要标智通服务，也不调用大模型。
+
+```powershell
+node --import tsx/esm oem/tender-check/smoke/run.ts
+```
+
+自检的过程是：
+1. 启动一个模拟的标智通服务；
+2. 用 `oem/bidflow.yml` 启动真实的 `dsh web`，并挂上探针插件 `smoke/probe.ts`；
+3. 探针通过 DSH 的工具注册表直接调用 `tender_review`，对一份自动生成的四章、约 3.3 万字的 docx 做完整体检。
+
+共 9 项检查：
+
+- DSH 能启动；
+- 工具已注册，界面文件已登记；
+- 报告数据正确；
+- 正好在第三章之前分段；
+- 一次模拟的服务端失败被重试成功；
+- 给模型的文字结果正常；
+- 不支持的格式报出正确错误码；
+- 服务调用次数和密钥正确。
+
+全部通过时退出码为 0。失败时，DSH 的完整日志在 `smoke/.out/dsh.log`。
+
+自检使用本机真实的 `DSH_HOME`。它不创建会话，可以和正在运行的 DSH 同时跑。
 
 ## 接入深度
 
@@ -80,8 +112,8 @@ node --import tsx/esm --test oem/tender-check/tests/segment.test.ts oem/tender-c
 | `ctx.tools.register` + `defineTool`（`@deepseek-ai/dsh-tools`）：参数定义、`output.render`、`output.presentationMeta`、`timeoutMs`，以及 `exec.signal` / `exec.callId` / `exec.agent` | 注册 `tender_review` 工具 | `docs/cookbook/adding-a-tool.zh.md` |
 | `Config`（`@deepseek-ai/schemastery`），含 `role('secret')`、`role('credential-ref')` | 插件配置 | `docs/user/develop/basic/config.zh.md` |
 | `credentialRef` / `resolveCredentialRef`（`@deepseek-ai/dsh-credentials`） | 读取服务密钥 | `packages/credentials/credentials/README.zh.md` |
-| `ctx.fs.resolve` / `stat` / `readBytes` | 读取招标文件 | `docs/subsystems/filesystem.zh.md`；类型是本地手写后强转的，签名变了编译期发现不了 |
-| `ctx.workingDirectory.ensure` | 解析相对路径 | 无 |
+| `ctx.fs.resolve` / `stat` / `readBytes` | 读取招标文件 | `docs/subsystems/filesystem.zh.md` |
+| `ctx.workingDirectory.ensure` | 解析相对路径；没有 `exec.agent` 时（如自检直接调用）不调用，只接受绝对路径 | 无 |
 | `ctx.inject(['connection', 'webServer'])` + `connection.rpc.handle` | 给界面提供进度查询 | 无；缺少 `webServer` 时通道不会注册，请求会返回 405 |
 | `HarnessError`（`@deepseek-ai/dsh-error`） | 错误类型 | 无 |
 | `ctx.effect`、`ctx.logger` | 清理、日志 | `docs/user/develop/basic/index.zh.md` |
@@ -101,6 +133,14 @@ node --import tsx/esm --test oem/tender-check/tests/segment.test.ts oem/tender-c
 | `ctx.get('connection').rpc.call` | 查询进度 | 无 |
 | `--dsw-alias-*` 样式变量 | 颜色、边框 | `docs/web-styling.zh.md` |
 
+升级自检（`smoke/probe.ts`，只在自检时加载）：
+
+| 接口 | 用途 | 文档 |
+|---|---|---|
+| `ctx.tools.get` / `ctx.tools.execute` | 等待工具注册、不经模型直接调用工具 | `packages/core/tools/src/index.ts` 的接口注释；组合加载完工具注册表之前，`get` 会抛 `ToolRegistryUnavailableError` |
+| `ctx.clientModules.clientPath` | 确认界面文件已登记 | 无 |
+| `ToolCallId`（`@deepseek-ai/dsh-llm`） | 构造调用编号 | 无 |
+
 ## 已知限制
 
 - **不支持 `.doc`**（旧版 Word）。会提示另存为 `.docx`。
@@ -110,5 +150,5 @@ node --import tsx/esm --test oem/tender-check/tests/segment.test.ts oem/tender-c
 - **报告只存在会话记录里**。右侧栏的报告页在刷新页面后，要等对话里的体检卡片重新显示出来才有内容。
 - **没有图形化的配置页**，地址和密钥通过覆盖层和环境变量配置。
 - **界面端是手写的单文件**（`client.js`），没有构建步骤，也没有类型检查和自动化界面测试。
-- **与开发规范的差距**：还没有声明 `engines.dsh`，没有升级自检，仍以 `--patch` 覆盖层加载而非安装包，界面仍按包根写法引用 `ui-primitives`；插件目录没有 `tsconfig.json`，编辑器里解析不到 DSH 包的类型，宿主代码实际上也没有类型检查。
+- **与开发规范的差距**：还没有声明 `engines.dsh`，仍以 `--patch` 覆盖层加载而非安装包，界面仍按包根写法引用 `ui-primitives`；`client.js` 没有类型检查。
 - 结果由 AI 生成，仅供参考，不能替代专业人员审核。

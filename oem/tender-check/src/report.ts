@@ -15,11 +15,11 @@ export interface Issue {
   title: string
   location: string
   description: string
-  regulation?: string
-  suggestion?: string
-  originalText?: string
-  suggestedText?: string
-  ruleCode?: string
+  regulation?: string | undefined
+  suggestion?: string | undefined
+  originalText?: string | undefined
+  suggestedText?: string | undefined
+  ruleCode?: string | undefined
   /** 1-based segment the issue was found in. */
   segment: number
 }

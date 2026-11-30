@@ -1,0 +1,34 @@
+{
+  // 宿主代码（src、tests、smoke）的类型检查：pnpm exec tsc -p oem/tender-check
+  //
+  // 继承官方 tsconfig.base.json，借用它的 paths 把 @deepseek-ai/* 解析到本仓库的包。
+  // tsx 运行插件时也按最近的 tsconfig 解析这些导入，所以这份继承不能去掉。
+  // references 让 DSH 包按各自的配置检查、以构建好的 lib/types 声明文件提供类型，
+  // 只有本插件的代码按严格规则检查；需要先执行过 pnpm run build。
+  // 插件搬出官方仓库后，改为从安装好的 DSH 包取类型。
+  // client.js 是浏览器端的手写文件，不在检查范围内。
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "rewriteRelativeImportExtensions": false
+  },
+  "include": ["src/*.ts", "tests/*.ts", "smoke/*.ts"],
+  "references": [
+    { "path": "../../vendor/cordis" },
+    { "path": "../../vendor/schemastery" },
+    { "path": "../../packages/core/tools" },
+    { "path": "../../packages/credentials/credentials" },
+    { "path": "../../packages/util/error" },
+    { "path": "../../packages/fs/fs" },
+    { "path": "../../packages/session/working-directory" },
+    { "path": "../../packages/client/connection/tsconfig.host.json" },
+    { "path": "../../packages/host/webserver" },
+    { "path": "../../packages/client/modules" },
+    { "path": "../../packages/llm/llm" }
+  ]
+}

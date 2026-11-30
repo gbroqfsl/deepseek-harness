@@ -11,6 +11,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
+// Type-only imports: they declare the ctx.fs / ctx.workingDirectory / ctx.connection / ctx.webServer
+// services on Context, so a signature change upstream fails the type check here.
+import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-working-directory'
+import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import { TenderCheckError } from './error.ts'
 import { extractText, SUPPORTED_EXTENSIONS } from './extract.ts'
 import { splitIntoSegments } from './segment.ts'
@@ -66,17 +72,6 @@ interface Progress {
   startedAt: number
 }
 
-/** Minimal views of the Host services this plugin calls; the full types live in their packages. */
-interface FsTarget { displayPath: string }
-interface HostServices {
-  fs: {
-    resolve(path: string, options: { cwd: string; signal: AbortSignal }): Promise<FsTarget>
-    stat(target: FsTarget, signal: AbortSignal): Promise<{ type: string; size?: number } | undefined>
-    readBytes(target: FsTarget, signal: AbortSignal, maxBytes: number): Promise<Uint8Array>
-  }
-  workingDirectory: { ensure(agent: unknown, signal: AbortSignal): Promise<string> }
-}
-
 /**
  * Run `tasks` with at most `limit` in flight; a rejection stops the remaining work.
  * @param tasks - thunks to run.
@@ -91,7 +86,6 @@ async function runPool(tasks: (() => Promise<void>)[], limit: number): Promise<v
 }
 
 export function apply(ctx: Context, config: Config): void {
-  const host = ctx as unknown as HostServices
   const progress = new Map<string, Progress>()
   const expiry = new Map<string, ReturnType<typeof setTimeout>>()
   ctx.effect(() => () => {
@@ -185,10 +179,12 @@ export function apply(ctx: Context, config: Config): void {
         const requested = (args.checks ?? []).filter((check): check is CheckName => check === 'compliance' || check === 'rules')
         const checks = requested.length > 0 ? ALL_CHECKS.filter(check => requested.includes(check)) : ALL_CHECKS
 
-        // 非文档用法：workingDirectory.ensure 参照官方文件工具的用法。
-        const cwd = await host.workingDirectory.ensure(exec.agent, signal)
-        const target = await host.fs.resolve(args.path, { cwd, signal })
-        const info = await host.fs.stat(target, signal)
+        // 非文档用法：workingDirectory.ensure 参照 packages/core/tool-registry-ptc/src/ptc.ts。
+        // A call outside an agent (a direct registry call) has no working directory; fs.resolve then
+        // accepts absolute paths only.
+        const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, signal)
+        const target = await ctx.fs.resolve(args.path, cwd === undefined ? { signal } : { cwd, signal })
+        const info = await ctx.fs.stat(target, signal)
         if (info === undefined || info.type !== 'file') {
           throw new TenderCheckError(`找不到文件「${target.displayPath}」。`, 'TENDER_CHECK_UNREADABLE')
         }
@@ -198,7 +194,7 @@ export function apply(ctx: Context, config: Config): void {
             'TENDER_CHECK_TOO_LARGE',
           )
         }
-        const bytes = await host.fs.readBytes(target, signal, config.maxFileBytes)
+        const bytes = await ctx.fs.readBytes(target, signal, config.maxFileBytes)
         const text = await extractText(fileName, bytes)
         const segments = splitIntoSegments(text, config.segmentChars)
 
