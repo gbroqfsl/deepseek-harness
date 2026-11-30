@@ -108,6 +108,7 @@ export function apply(ctx: Context, config: Config): void {
     }, PROGRESS_RETENTION_MS))
   }
 
+  // 非文档用法：参照 packages/client/connection/src/rpc-host.ts。
   // The RPC channel is an HTTP route: registering it needs the Web server in the same scope.
   ctx.inject(['connection', 'webServer'], (scope) => {
     scope.connection.rpc.handle(CHANNEL, async (method: string, payload: unknown, _signal: AbortSignal, peer: { principal: { kind: string } }) => {
@@ -184,6 +185,7 @@ export function apply(ctx: Context, config: Config): void {
         const requested = (args.checks ?? []).filter((check): check is CheckName => check === 'compliance' || check === 'rules')
         const checks = requested.length > 0 ? ALL_CHECKS.filter(check => requested.includes(check)) : ALL_CHECKS
 
+        // 非文档用法：workingDirectory.ensure 参照官方文件工具的用法。
         const cwd = await host.workingDirectory.ensure(exec.agent, signal)
         const target = await host.fs.resolve(args.path, { cwd, signal })
         const info = await host.fs.stat(target, signal)

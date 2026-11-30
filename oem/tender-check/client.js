@@ -439,6 +439,7 @@ window.__ModuleLoader__.load({
         const watch = (callId) => { running.add(callId) }
         const finished = callId => running.delete(callId)
 
+        // 非文档用法：connection.rpc.call 参照 packages/client/connection。
         const connection = ctx.get('connection')
         const fetchProgress = async (callId, signal) => {
           const result = await connection.rpc.call(CHANNEL, 'progress', { callId }, signal)
@@ -456,6 +457,7 @@ window.__ModuleLoader__.load({
             remember: (callId, report) => { remember(sessionId, callId, report, false) },
             openReport: (callId, report) => {
               remember(sessionId, callId, report, true)
+              // 非文档用法：openTabIn 参照官方侧栏插件的用法。
               ctx.sidebarRight.openTabIn(sessionId, TAB_KIND)
             },
           }),

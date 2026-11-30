@@ -65,6 +65,42 @@ node --import tsx/esm --test oem/tender-check/tests/segment.test.ts oem/tender-c
 
 覆盖分段（不超限、不丢字、按章节切、超长段落）和报告合并（去重、排序、各类警告、畸形数据）。
 
+## 接入深度
+
+第 3 级（插件 + 界面），见 [`oem/AGENTS.md`](../AGENTS.md)。停在第 1 级（MCP 直连）不够，原因是：模型要自己读文件、分段、多次调用再合并，几万字的招标文件会撑爆上下文，而且服务端单次只审前 3 万字。停在第 2 级也不够，原因是：五六十个问题需要按风险和来源筛选、能导出，纯文字回复做不到。
+
+## DSH 接触面
+
+「文档」一栏写的是官方文档位置；“无”表示是参照官方源码写的，升级时优先检查。
+
+宿主接入（`src/index.ts`、`src/error.ts`）：
+
+| 接口 | 用途 | 文档 |
+|---|---|---|
+| `ctx.tools.register` + `defineTool`（`@deepseek-ai/dsh-tools`）：参数定义、`output.render`、`output.presentationMeta`、`timeoutMs`，以及 `exec.signal` / `exec.callId` / `exec.agent` | 注册 `tender_review` 工具 | `docs/cookbook/adding-a-tool.zh.md` |
+| `Config`（`@deepseek-ai/schemastery`），含 `role('secret')`、`role('credential-ref')` | 插件配置 | `docs/user/develop/basic/config.zh.md` |
+| `credentialRef` / `resolveCredentialRef`（`@deepseek-ai/dsh-credentials`） | 读取服务密钥 | `packages/credentials/credentials/README.zh.md` |
+| `ctx.fs.resolve` / `stat` / `readBytes` | 读取招标文件 | `docs/subsystems/filesystem.zh.md`；类型是本地手写后强转的，签名变了编译期发现不了 |
+| `ctx.workingDirectory.ensure` | 解析相对路径 | 无 |
+| `ctx.inject(['connection', 'webServer'])` + `connection.rpc.handle` | 给界面提供进度查询 | 无；缺少 `webServer` 时通道不会注册，请求会返回 405 |
+| `HarnessError`（`@deepseek-ai/dsh-error`） | 错误类型 | 无 |
+| `ctx.effect`、`ctx.logger` | 清理、日志 | `docs/user/develop/basic/index.zh.md` |
+
+界面（`client.js`）：
+
+| 接口 | 用途 | 文档 |
+|---|---|---|
+| `window.__ModuleLoader__.load` 工厂格式；`package.json` 中的 `dsh.client` 与 `exports["./client"]` | 加载界面代码 | `packages/client/modules/README.zh.md` |
+| `require('react')` | 组件 | 0.2.3-alpha.2 起为 React 19 |
+| `require('@deepseek-ai/dsh-client-ui-primitives')` 的 `Button` | 按钮 | 推荐写法已改为 `…/client`，包根写法仍有兼容承诺 |
+| `require('@deepseek-ai/dsh-client-store')` 的 `createSnapshotStore` | 报告状态 | 仅 `packages/client/AGENTS.md` 提到 |
+| 插槽 `tool.call.toolview`（key 为工具名；用到的 props：`phase`、`block`、`callId`） | 体检卡片 | `docs/subsystems/slots.zh.md` |
+| 插槽 `sidebar.right.pane.tab` + `ctx.sidebarRightTabs.register` | 右侧栏报告页 | `docs/subsystems/sidebar-right.zh.md` |
+| `ctx.sidebarRight.openTabIn` | 体检完成后打开报告页 | 无 |
+| `ctx.locale.register` / `bind`，插槽的 `locale` 选项 | 文案 | `packages/client/locale/README.zh.md` |
+| `ctx.get('connection').rpc.call` | 查询进度 | 无 |
+| `--dsw-alias-*` 样式变量 | 颜色、边框 | `docs/web-styling.zh.md` |
+
 ## 已知限制
 
 - **不支持 `.doc`**（旧版 Word）。会提示另存为 `.docx`。
@@ -74,4 +110,5 @@ node --import tsx/esm --test oem/tender-check/tests/segment.test.ts oem/tender-c
 - **报告只存在会话记录里**。右侧栏的报告页在刷新页面后，要等对话里的体检卡片重新显示出来才有内容。
 - **没有图形化的配置页**，地址和密钥通过覆盖层和环境变量配置。
 - **界面端是手写的单文件**（`client.js`），没有构建步骤，也没有类型检查和自动化界面测试。
+- **与开发规范的差距**：还没有声明 `engines.dsh`，没有升级自检，仍以 `--patch` 覆盖层加载而非安装包，界面仍按包根写法引用 `ui-primitives`；插件目录没有 `tsconfig.json`，编辑器里解析不到 DSH 包的类型，宿主代码实际上也没有类型检查。
 - 结果由 AI 生成，仅供参考，不能替代专业人员审核。
