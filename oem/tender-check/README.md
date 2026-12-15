@@ -23,6 +23,8 @@ DeepSeek Harness 的第三方插件。让助手对一份完整的招标（采购
 
 前提：标智通后端已启动，MCP 服务可访问（默认 `http://localhost:48081/mcp`）。
 
+最简单的方式是双击 `oem/启动DSH-带体检插件.cmd`，用完双击 `oem/停止DSH.cmd`（见 [oem/README.md](../README.md)）。也可以在终端前台运行：
+
 ```powershell
 powershell -File oem/start-web.ps1
 ```
