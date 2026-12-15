@@ -75,15 +75,19 @@ function Start-Dsh([string]$m) {
   } else {
     $inner = "powershell -NoProfile -ExecutionPolicy Bypass -File oem\start-web.ps1 -Port $port"
   }
-  # 由 cmd 负责把输出写进日志；CreateNoWindow 让 DSH 拥有自己的隐藏控制台，
-  # 关掉这个双击打开的窗口不会连带关掉 DSH。
-  $psi = New-Object System.Diagnostics.ProcessStartInfo
-  $psi.FileName = $env:ComSpec
-  $psi.Arguments = "/d /s /c `"$inner > `"$log`" 2>&1`""
-  $psi.WorkingDirectory = $Repo
-  $psi.UseShellExecute = $false
-  $psi.CreateNoWindow = $true
-  $proc = [System.Diagnostics.Process]::Start($psi)
+  # 由 cmd 负责把输出写进日志，窗口隐藏。
+  # 经 WMI 创建进程，DSH 不挂在启动它的程序下面：关掉双击打开的窗口不会连带关掉它；
+  # 从别的程序（例如 Claude 桌面应用）里启动时，也不会进入那个程序的作业对象，
+  # 那个程序退出或更新时不会把 DSH 一起结束。2026-12-16 就因此被 Claude 更新连带关掉过一次。
+  # 注意：这样启动的进程拿不到当前窗口里临时设置的环境变量，只有系统和用户级的环境变量。
+  $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+  $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine = "`"$env:ComSpec`" /d /s /c `"$inner > `"$log`" 2>&1`""
+    CurrentDirectory = $Repo
+    ProcessStartupInformation = $startup
+  }
+  if ($created.ReturnValue -ne 0) { throw "无法创建 DSH 进程（Win32_Process.Create 返回 $($created.ReturnValue)）。" }
+  $proc = Get-Process -Id $created.ProcessId
   Set-Content -Path (Get-StatePath $m 'pid') -Value $proc.Id -Encoding ASCII
 
   Write-Host "正在启动 $name（端口 $port），一般需要 10 到 60 秒……"
