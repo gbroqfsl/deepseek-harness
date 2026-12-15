@@ -4,6 +4,9 @@
   "private": true,
   "description": "招标文件体检：整份招标（采购）文件的合规审查与机构规则扫描，带报告界面。",
   "type": "module",
+  "engines": {
+    "dsh": ">=0.3.0-rc.2 <0.4.0-0"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./client": "./client.js",

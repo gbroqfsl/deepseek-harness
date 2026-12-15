@@ -105,6 +105,8 @@ node --import tsx/esm oem/tender-check/smoke/run.ts
 
 「文档」一栏写的是官方文档位置；“无”表示是参照官方源码写的，升级时优先检查。
 
+已验证版本：0.3.0-rc.2（`engines.dsh` 为 `>=0.3.0-rc.2 <0.4.0-0`）。从 0.2.3-alpha.3 升上来时，alpha.4 到 rc.2 的升级说明里没有涉及下表接口的条目；无文档的几项（`workingDirectory.ensure`、`openTabIn`、`tool.call.toolview` 的 props）对照源码确认未变。
+
 宿主接入（`src/index.ts`、`src/error.ts`）：
 
 | 接口 | 用途 | 文档 |
@@ -150,5 +152,5 @@ node --import tsx/esm oem/tender-check/smoke/run.ts
 - **报告只存在会话记录里**。右侧栏的报告页在刷新页面后，要等对话里的体检卡片重新显示出来才有内容。
 - **没有图形化的配置页**，地址和密钥通过覆盖层和环境变量配置。
 - **界面端是手写的单文件**（`client.js`），没有构建步骤，也没有类型检查和自动化界面测试。
-- **与开发规范的差距**：还没有声明 `engines.dsh`，仍以 `--patch` 覆盖层加载而非安装包，界面仍按包根写法引用 `ui-primitives`；`client.js` 没有类型检查。
+- **与开发规范的差距**：仍以 `--patch` 覆盖层加载而非安装包（所以 `engines.dsh` 暂不生效），界面仍按包根写法引用 `ui-primitives`；`client.js` 没有类型检查。
 - 结果由 AI 生成，仅供参考，不能替代专业人员审核。
